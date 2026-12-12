@@ -41,3 +41,15 @@ variable "spokes" {
     subnets       = map(string)
   }))
 }
+
+variable "enable_bastion" {
+  description = "Deploy Azure Bastion (Standard) in the hub; when true, SSH to the web subnet is allowed only from AzureBastionSubnet"
+  type        = bool
+  default     = false
+}
+
+variable "bastion_scale_units" {
+  description = "Bastion scale units (2-50) when enable_bastion is true"
+  type        = number
+  default     = 2
+}
