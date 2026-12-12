@@ -5,6 +5,18 @@ locals {
     managed_by  = "terraform"
     project     = "azure-landing-zone"
   }
+
+  # With Bastion on, SSH to the web subnet is only accepted from AzureBastionSubnet;
+  # otherwise it falls back to the admin (office/VPN) CIDR.
+  ssh_rule = {
+    name                   = var.enable_bastion ? "allow-ssh-from-bastion" : "allow-ssh-from-admin"
+    priority               = 110
+    direction              = "Inbound"
+    access                 = "Allow"
+    protocol               = "Tcp"
+    source_address_prefix  = var.enable_bastion ? var.hub_subnets["AzureBastionSubnet"] : var.admin_source_cidr
+    destination_port_range = "22"
+  }
 }
 
 resource "azurerm_resource_group" "network" {
@@ -31,6 +43,18 @@ module "network" {
   tags                = local.tags
 }
 
+module "bastion" {
+  source = "../../modules/bastion"
+  count  = var.enable_bastion ? 1 : 0
+
+  name_prefix         = local.name_prefix
+  location            = var.location
+  resource_group_name = azurerm_resource_group.network.name
+  subnet_id           = module.network.subnet_ids["hub-AzureBastionSubnet"]
+  scale_units         = var.bastion_scale_units
+  tags                = local.tags
+}
+
 module "web_nsg" {
   source = "../../modules/nsg"
 
@@ -40,7 +64,7 @@ module "web_nsg" {
   subnet_ids          = { web = module.network.subnet_ids["app-web"] }
   tags                = local.tags
 
-  rules = [
+  rules = concat([
     {
       name                   = "allow-https-inbound"
       priority               = 100
@@ -51,15 +75,6 @@ module "web_nsg" {
       destination_port_range = "443"
     },
     {
-      name                   = "allow-ssh-from-admin"
-      priority               = 110
-      direction              = "Inbound"
-      access                 = "Allow"
-      protocol               = "Tcp"
-      source_address_prefix  = var.admin_source_cidr
-      destination_port_range = "22"
-    },
-    {
       name                   = "deny-all-inbound"
       priority               = 4096
       direction              = "Inbound"
@@ -68,7 +83,7 @@ module "web_nsg" {
       source_address_prefix  = "*"
       destination_port_range = "*"
     },
-  ]
+  ], [local.ssh_rule])
 }
 
 module "data_nsg" {

@@ -3,6 +3,7 @@ location           = "qatarcentral"
 alert_email        = "platform-alerts@example.com"
 admin_source_cidr  = "203.0.113.0/24"
 log_retention_days = 90
+enable_bastion     = true
 
 hub_address_space = "10.100.0.0/16"
 hub_subnets = {

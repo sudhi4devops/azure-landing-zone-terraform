@@ -14,11 +14,11 @@ stored cloud secrets), remote state, linting and IaC security scanning.
 flowchart LR
   subgraph HUB["Hub VNet 10.0.0.0/16"]
     FW[AzureFirewallSubnet]
-    BAS[AzureBastionSubnet]
+    BAS[AzureBastionSubnet<br/>Bastion Standard, optional]
     SS[shared-services]
   end
   subgraph APP["Spoke: app 10.1.0.0/16"]
-    WEB[web subnet<br/>NSG: 443 in, SSH from admin CIDR]
+    WEB[web subnet<br/>NSG: 443 in, SSH from Bastion or admin CIDR]
     API[api subnet]
   end
   subgraph DATA["Spoke: data 10.2.0.0/16"]
@@ -33,7 +33,8 @@ flowchart LR
 
 | Practice | Where |
 |---|---|
-| Reusable modules with typed variables and outputs | `modules/network`, `modules/nsg`, `modules/monitoring` |
+| Reusable modules with typed variables and outputs | `modules/network`, `modules/nsg`, `modules/monitoring`, `modules/bastion` |
+| Optional **Azure Bastion** (Standard) so VMs need no public IP; SSH is then allowed only from `AzureBastionSubnet` | `modules/bastion`, `enable_bastion` |
 | Environment separation (dev / prod), same code, different tfvars | `environments/*` |
 | Remote state in Azure Storage (versioning + soft delete) | `environments/*/backend.tf`, `scripts/bootstrap-state.sh` |
 | Least-privilege network design: default-deny NSGs, SQL reachable only from the app spoke | `environments/*/main.tf` |
@@ -51,6 +52,7 @@ flowchart LR
 ├── modules/
 │   ├── network/     # hub VNet, spoke VNets, subnets, bi-directional peering
 │   ├── nsg/         # NSG + rules + subnet association
+│   ├── bastion/     # Azure Bastion (Standard SKU) + static public IP
 │   └── monitoring/  # Log Analytics workspace + action group
 ├── scripts/bootstrap-state.sh
 └── .github/workflows/terraform.yml
@@ -78,6 +80,18 @@ terraform apply tfplan
 4. Create GitHub environments `dev` and `prod`; add required reviewers to `prod`.
 
 Without those variables the pipeline still runs every quality gate; the plan/apply jobs are skipped.
+
+### Azure Bastion
+
+Set `enable_bastion = true` in an environment's `terraform.tfvars` (off in dev to save cost, on in prod). This deploys
+a Standard-SKU Bastion into the hub's `AzureBastionSubnet` with a static public IP, and swaps the web NSG's
+`allow-ssh-from-admin` rule for `allow-ssh-from-bastion` so port 22 is reachable only through Bastion. Connect with
+the portal or the native client:
+
+```bash
+az network bastion ssh --name lz-prod-bastion --resource-group rg-lz-prod-network \
+  --target-resource-id <vm-id> --auth-type AAD
+```
 
 ## Design decisions
 
